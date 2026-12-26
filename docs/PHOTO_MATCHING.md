@@ -26,7 +26,7 @@ photo ─► 1a. on-device evidence (browser): barcodes + OCR text, numbers ─�
 | 1b. AI description | Server → Workers AI | **Only on request.** The model describes what is visible (brand, name, variant, size, type, model number, printed UPC, Costco item number, packaging text) as JSON. The server validates every field | `server/products/photo.ts` |
 | 3. External | Server → Brave | **Only if still no strong local match and the photo named a product.** Searches `Costco <brand> <name> <variant>`, then `site:app.warehouserunner.com <brand> <name>`. Keeps only item numbers a result verifiably names | `searchPhotoCandidates` |
 | 4. Ranking | Browser | Candidates with confidence, reasons and sources; status *match / candidates / low-confidence / none / unreadable* | `mergeExternal`, `decide` |
-| 5. Confirmation | Browser | The owner chooses. Nothing is saved or overwritten automatically | `PhotoMatchSheet` |
+| 5. Confirmation | Browser | The owner chooses. Nothing is saved or overwritten automatically | `src/ui/scan/IdentifyPanel.tsx` |
 
 **A typed fallback:** the owner can type the item number or the text on the tag. For example, an iPhone user can copy it with Live Text. This is matched exactly like OCR text, with no network.
 
@@ -72,29 +72,24 @@ photo ─► 1a. on-device evidence (browser): barcodes + OCR text, numbers ─�
 
 ## UX
 
-- **Entry point:** **Items → Item explorer → "Find item from photo"** (cloud mode). The local-file mode has no server, so no AI or search; on-device matching there is a possible follow-up.
-- **Presentation:** a **modal sheet at every width**. Choosing and analyzing a photo is a blocking task (Apple's sheet guidance), so it isn't forced into the docked detail pane.
-  - It comes in from the trailing edge like the detail sheet.
-  - It is rendered into `<body>`, so it can't reflow the list.
-  - Focus goes to Close on open and returns to the opener on close, without scrolling (PR #9 rules).
+- **Entry point:** the dashboard's **Scan** page: one page to take a picture, then decide what to do with it. It replaces PR #10's first design (a modal sheet behind **Items → "Find item from photo"**).
 - **Flow:**
-  1. **Take photo** (camera on iPhone, via `capture="environment"`) or **Choose photo** (library).
+  1. **Take photo** (camera on iPhone, via `capture="environment"`), **Choose photo** (library), or type the item number or text.
   2. Reading on the device, with an accessible progress status.
-  3. The result:
-     - **one strong match**;
-     - **a few possible matches** to choose from;
-     - **only weak matches**;
-     - **no match** (with tips);
-     - **couldn't read this photo** (with tips).
-  4. Each candidate card shows:
+  3. **What was read** — numbers, barcodes and prices — under a thumbnail, with **New photo**.
+  4. The owner chooses an action; none is pre-selected:
+     - **Identify this item** — the matching described here;
+     - **Check price adjustment** — see `docs/PRICE_ADJUSTMENTS.md`.
+  5. Identify shows one of: **one strong match**, **a few possible matches**, **only weak matches**, **no match** (with tips), **couldn't read this photo** (with tips).
+  6. Each candidate card shows:
      - name, item number and brand;
      - a **text** confidence label with a percentage, so meaning isn't carried by color alone;
      - an "Owner confirmed" badge where it applies;
      - the reasons and the sources;
      - the purchase link: "Bought 2 times, last on …", "No purchase record — seen only in returns or price adjustments", or "Not in your purchases".
-  5. **"This is it — open item"** closes the sheet and opens the item's detail. At split-capable widths it's the docked pane beside the list (PR #9); otherwise the detail sheet. The drawer notes "Opened from your photo: you confirmed this match (…)".
-  6. If not identified: **"Analyze photo with AI"**, which explains that only the photo is sent. **Try another photo** and the typed field are always there.
-- **List stability (PR #9):** when the matched item opens in the pane, the list rows on screen stay still. The anchor is the matched row if visible, else the first visible row, passed through `open(drill, { anchor })`. Focus goes to the matched row if visible, else back to the photo button. Real browser: 0px row movement at 375, 844, 1180, 1440 and 200% text.
+  7. **"This is it — open item"** opens the item's detail: the docked pane beside the Scan page at split-capable widths (PR #9), otherwise the detail sheet. The drawer notes "Opened from your photo: you confirmed this match (…)". **"Check price adjustment"** on a card switches to that action with the item chosen.
+  8. If not identified: **"Analyze photo with AI"**, which explains that only the photo is sent.
+- **Layout (PR #9 rules):** container-sized panels only; no device or viewport detection. Real Chromium at 320, 375 and 1180 px: no horizontal overflow; OCR of a synthetic shelf tag in under 1 s.
 
 ## Uncertainty and confirmation
 

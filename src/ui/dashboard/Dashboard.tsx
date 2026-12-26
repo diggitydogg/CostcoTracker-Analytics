@@ -1,8 +1,8 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildAnalyticsSnapshot, type DatasetSourceInfo } from '../../analytics'
 import type { AnalyticsExportV1 } from '../../domain/export/v1'
 import { createOverridesStore, type OverridesStore } from '../../persistence/overridesStore'
-import { DashboardContext, type CatalogEditor, type DashboardContextValue, type Drill, type Lookups, type PhotoServices } from './context'
+import { DashboardContext, type CatalogEditor, type DashboardContextValue, type Drill, type Lookups, type PhotoServices, type AdjustmentServices } from './context'
 import { DrillDrawer } from './DrillDrawer'
 import { canSplit } from '../layout/tokens'
 import { useContainerWidth } from '../layout/useContainerWidth'
@@ -19,10 +19,14 @@ import { useCategoryOverrides } from './useCategoryOverrides'
 import type { ProductIdentities, ProductIdentity } from '../../analytics/products/identityProtocol'
 import { useSuggestionSession, type BatchCategorySuggester, type BatchIdentifier } from './useSuggestionSession'
 
-export type DashboardTab = 'overview' | 'items' | 'inflation' | 'categories' | 'returns' | 'warehouses'
+// Loaded only when opened (photo reading code is fetched only after a photo is chosen).
+const ScanSection = lazy(() => import('../scan/ScanSection').then((m) => ({ default: m.ScanSection })))
+
+export type DashboardTab = 'overview' | 'scan' | 'items' | 'inflation' | 'categories' | 'returns' | 'warehouses'
 
 const TABS: { id: DashboardTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'scan', label: 'Scan' },
   { id: 'items', label: 'Items' },
   { id: 'inflation', label: 'Price index' },
   { id: 'categories', label: 'Categories' },
@@ -59,6 +63,7 @@ export function Dashboard({
   onIdentities,
   catalog,
   photo,
+  adjustments,
 }: {
   data: AnalyticsExportV1
   source: DatasetSourceInfo
@@ -78,6 +83,8 @@ export function Dashboard({
   catalog?: CatalogEditor
   /** Cloud mode only: photo matching's AI and search steps. */
   photo?: PhotoServices
+  /** Cloud mode only: track price-adjustment opportunities in the owner's own cloud. */
+  adjustments?: AdjustmentServices
 }) {
   const store = overridesStore ?? getDefaultStore()
   const overrides = useCategoryOverrides(store)
@@ -141,8 +148,8 @@ export function Dashboard({
     willResizeMaster.current = (opening) => canSplit(width) && (opening ? selected === null : selected !== null)
   }, [width, selected])
   const ctx = useMemo<DashboardContextValue>(
-    () => ({ s, lookups, open: show, selected, overrides, today, ai, catalog: catalog ?? null, photo: photo ?? null }),
-    [s, lookups, show, selected, overrides, today, ai, catalog, photo],
+    () => ({ s, lookups, open: show, selected, overrides, today, ai, catalog: catalog ?? null, photo: photo ?? null, adjustments: adjustments ?? null }),
+    [s, lookups, show, selected, overrides, today, ai, catalog, photo, adjustments],
   )
   const detailCtx = useMemo<DashboardContextValue>(() => ({ ...ctx, open: push }), [ctx, push])
 
@@ -197,6 +204,11 @@ export function Dashboard({
         ) : (
           <div>
             {tab === 'overview' && <OverviewSection onShowTab={setTab} />}
+            {tab === 'scan' && (
+              <Suspense fallback={<p className="py-6 text-sm text-slate-600">Loading…</p>}>
+                <ScanSection />
+              </Suspense>
+            )}
             {tab === 'items' && <ItemsSection />}
             {tab === 'inflation' && <InflationSection />}
             {tab === 'categories' && <CategoriesSection />}

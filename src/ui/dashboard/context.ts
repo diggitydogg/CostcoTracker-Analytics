@@ -3,6 +3,7 @@ import type { AnalyticsSnapshot, CategoryOverride, CategoryOverrides, PurchaseLi
 import type { PriceAdjustment, Return } from '../../domain/export/v1'
 import type { SuggestionSession } from './useSuggestionSession'
 import type { DeviceReader } from '../photo/deviceReader'
+import type { Opportunity, OpportunityStatus, TrackOpportunityRequest } from '../../analytics/adjustments/opportunityProtocol'
 import type { ConfirmedPhotoMatch, ExternalCandidate, PhotoEvidence, PhotoSearchRequest } from '../../analytics/products/photoMatch'
 
 /** What the drill-down drawer can show. Everything is addressed by opaque IDs. */
@@ -60,6 +61,14 @@ export type PhotoServices = {
   device?: DeviceReader
 }
 
+/** Tracked price-adjustment opportunities, saved in the owner's own cloud (cloud mode). Rejects with a plain-language Error. */
+export type AdjustmentServices = {
+  list: () => Promise<Opportunity[]>
+  /** Tracks every qualifying purchase of the item at this price; resolves with the full, updated list. */
+  track: (req: TrackOpportunityRequest) => Promise<{ tracked: Opportunity[]; opportunities: Opportunity[] }>
+  update: (lineId: string, status: OpportunityStatus) => Promise<Opportunity>
+}
+
 export type DashboardContextValue = {
   s: AnalyticsSnapshot
   lookups: Lookups
@@ -79,6 +88,8 @@ export type DashboardContextValue = {
   catalog: CatalogEditor | null
   /** Photo matching's cloud steps (cloud mode only); null when unavailable. */
   photo: PhotoServices | null
+  /** Tracked price adjustments (cloud mode only); null when unavailable. */
+  adjustments: AdjustmentServices | null
 }
 
 export const DashboardContext = createContext<DashboardContextValue | null>(null)

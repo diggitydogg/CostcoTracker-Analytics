@@ -25,11 +25,14 @@ src/
   ui/                Presentational components; no calculations
     cloud/             Cloud screens: sign-in, overview, sync, iPhones, import, backup
     dashboard/         Analytics dashboard shared by cloud and local data (docs/DASHBOARD.md)
+    scan/              Scan page: take a picture, then identify the item or check a price adjustment (docs/PHOTO_MATCHING.md, docs/PRICE_ADJUSTMENTS.md)
+    photo/             On-device photo preparation, OCR and barcode reading
   fixtures/          Synthetic data only
   test/              Test setup and fixture helpers
 server/              Portable API handler (auth, sync, export, optional AI category suggestions) over a 4-method SQL interface
   ai/                  Workers AI category suggestions: model config (config.ts), prompt, output validation
   products/            Product identification by item number: local D1 product catalog, transient targeted web search, optional AI normalization (docs/PRODUCT_IDENTIFICATION.md); photo matching's AI and search steps (docs/PHOTO_MATCHING.md)
+  adjustments.ts       Tracked price-adjustment opportunities; amounts recomputed from D1 (docs/PRICE_ADJUSTMENTS.md)
   adapters/            d1.ts (Cloudflare) and nodeSqlite.ts (tests / self-hosting)
 functions/api/       Cloudflare Pages Function entry (the only Cloudflare-specific file)
 migrations/          D1 / SQLite schema

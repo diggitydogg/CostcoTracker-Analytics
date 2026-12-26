@@ -58,9 +58,11 @@ What stays the same:
 - The handler is built on `server/db.ts`, a four-method DB interface with D1 and node:sqlite adapters.
 - Validation, hashing and reconciliation planning are pure functions in `src/domain/sync/`, shared with the browser.
 
-## 2. D1 schema (`migrations/0001_initial.sql`, plus `0002_product_identities.sql`)
+## 2. D1 schema (`migrations/0001_initial.sql`, plus `0002_product_identities.sql` and `0003_price_adjustment_opportunities.sql`)
 
 `0002` adds `product_identities`: the owner's own local product catalog (one resolved record per Costco item number), established once by an owner-triggered, transient web search. It stores no search-result content and is outside Export V1 and sync. See `docs/PRODUCT_IDENTIFICATION.md`.
+
+`0003` adds `price_adjustment_opportunities`: price adjustments the owner chose to track, one row per purchase line, with a snapshot of the purchase and a server-computed estimate. They are opportunities, not recorded `price_adjustments`, and are outside Export V1 and sync. See `docs/PRICE_ADJUSTMENTS.md`.
 
 ### General rules
 - **Money** is stored as INTEGER cents.

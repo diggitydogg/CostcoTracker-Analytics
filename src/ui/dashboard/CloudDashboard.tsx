@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { opportunitiesResponseSchema, opportunitySchema, trackResponseSchema } from '../../analytics/adjustments/opportunityProtocol'
 import { useCallback, useEffect, useMemo } from 'react'
 import { suggestResponseSchema, type SuggestRequestItem, type SuggestResponse } from '../../analytics/categories/suggestProtocol'
 import { identifyResponseSchema, identityResponseSchema, type IdentifyResponse } from '../../analytics/products/identityProtocol'
@@ -5,7 +7,7 @@ import { photoEvidenceResponseSchema, photoSearchResponseSchema } from '../../an
 import { useCloud } from '../../cloud/CloudContext'
 import { useCloudDataset } from '../../cloud/CloudDatasetContext'
 import type { OverridesStore } from '../../persistence/overridesStore'
-import type { CatalogEditor, PhotoServices } from './context'
+import type { AdjustmentServices, CatalogEditor, PhotoServices } from './context'
 import { Button, Notice } from '../cloud/primitives'
 import { Dashboard } from './Dashboard'
 
@@ -98,6 +100,25 @@ export function CloudDashboard({ overridesStore, today }: { overridesStore?: Ove
       },
     }
   }, [api, handle])
+  // Tracked price adjustments, in the owner's own D1. The server computes every amount from the synced purchases.
+  const adjustments = useMemo<AdjustmentServices>(() => {
+    const call = async <T,>(send: () => Promise<unknown>, schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } }): Promise<T> => {
+      let raw: unknown
+      try {
+        raw = await send()
+      } catch (e) {
+        throw new Error(handle(e), { cause: e })
+      }
+      const parsed = schema.safeParse(raw)
+      if (!parsed.success) throw new Error('The price-adjustment response was not in the expected format.')
+      return parsed.data
+    }
+    return {
+      list: async () => (await call(() => api.listOpportunities(), opportunitiesResponseSchema)).opportunities,
+      track: (req) => call(() => api.trackOpportunities(req), trackResponseSchema),
+      update: async (lineId, status) => (await call(() => api.updateOpportunity(lineId, status), z.object({ opportunity: opportunitySchema }))).opportunity,
+    }
+  }, [api, handle])
   useEffect(() => ensureLoaded(), [ensureLoaded])
 
   const tombstoned = dataset?.meta.counts.tombstoned ?? 0
@@ -135,6 +156,7 @@ export function CloudDashboard({ overridesStore, today }: { overridesStore?: Ove
           onIdentities={addIdentities}
           catalog={catalog}
           photo={photo}
+          adjustments={adjustments}
           {...(overridesStore ? { overridesStore } : {})}
           {...(today ? { today } : {})}
           toolbar={

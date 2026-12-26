@@ -40,6 +40,8 @@ import {
 import { CATALOG_WRITE_RATE_LIMIT, IDENTIFY_RATE_LIMIT, searchFromEnv } from './products/config'
 import { confirmOwnerIdentity, removeOwnerIdentity, updateOwnerIdentity } from './products/ownerIdentity'
 import { extractPhotoEvidence, searchPhotoCandidates } from './products/photo'
+import { listOpportunities, trackOpportunities, updateOpportunity } from './adjustments'
+import { trackOpportunityRequestSchema, updateOpportunityRequestSchema } from '../src/analytics/adjustments/opportunityProtocol'
 import { PHOTO_LIMITS, photoEvidenceRequestSchema, photoSearchRequestSchema } from '../src/analytics/products/photoMatch'
 import { PHOTO_EVIDENCE_RATE_LIMIT, PHOTO_SEARCH_RATE_LIMIT } from './ai/config'
 import { identitiesFor, identifyItems, listIdentities } from './products/identify'
@@ -416,6 +418,34 @@ const routes: Route[] = [
     pattern: /^\/api\/products\/identities$/,
     access: 'owner',
     handle: async ({ db }) => json({ identities: await listIdentities(db) }),
+  },
+  // Tracked price-adjustment opportunities (owner). Amounts are always computed here from the synced purchases.
+  {
+    method: 'GET',
+    pattern: /^\/api\/adjustments\/opportunities$/,
+    access: 'owner',
+    handle: async ({ db }) => json({ opportunities: await listOpportunities(db) }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/adjustments\/opportunities$/,
+    access: 'owner',
+    handle: async ({ request, db, now, catalogLimiter }) => {
+      const body = parseWith(trackOpportunityRequestSchema, await readJson(request, SMALL_BODY))
+      catalogLimiter.check(now)
+      const tracked = await trackOpportunities(db, body, now)
+      return json({ tracked, opportunities: await listOpportunities(db) })
+    },
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/adjustments\/opportunities\/([^/]{1,200})$/,
+    access: 'owner',
+    handle: async ({ request, db, now, params, catalogLimiter }) => {
+      const { status } = parseWith(updateOpportunityRequestSchema, await readJson(request, SMALL_BODY))
+      catalogLimiter.check(now)
+      return json({ opportunity: await updateOpportunity(db, decodeURIComponent(params[0]!), status, now) })
+    },
   },
   // Photo matching (owner-triggered). These endpoints never read purchase data: the local match runs in the browser.
   {

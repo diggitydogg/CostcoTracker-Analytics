@@ -62,7 +62,7 @@ AI output is a suggested category, never source truth. Nothing changes until the
 
 ## Photo-to-product matching
 
-Optional, cloud-only and owner-triggered: **Items → Find item from photo**.
+Owner-triggered, on the **Scan** page (take a picture, then choose **Identify this item**). On-device reading also works in local-file mode; the AI and search steps are cloud-only.
 
 - **On the device first.** Barcodes and text are read on the device (OCR in the browser, self-hosted) and matched against the owner's own purchases in the browser. Nothing is sent anywhere for this.
 - **AI only when the owner asks.** If the item isn't identified and the owner clicks **Analyze photo with AI**, one re-encoded photo is sent to Workers AI in the owner's own Cloudflare account. It has no metadata (location, device and time are removed) and goes with a fixed instruction. Nothing else is sent: no purchases, receipts, prices, dates, warehouses or account data.
@@ -70,6 +70,12 @@ Optional, cloud-only and owner-triggered: **Items → Find item from photo**.
 - **Nothing is stored.** The app keeps no photo, evidence or result. Saving a product identity is a separate, explicit owner action.
 
 Details: `docs/PHOTO_MATCHING.md`.
+
+## Price-adjustment checks and tracking
+
+On the **Scan** page, **Check price adjustment** compares a price the owner saw (picked from prices read on the photo, or typed — never guessed) with their own purchases of that item, in the browser. Nothing is sent anywhere for the check, and nothing is scraped: there is no automatic deal feed.
+
+**Track until I claim it** (cloud only) sends the owner's own cloud just the item number, the price seen, an optional purchase limit, whether the price came from a photo or was typed, and the owner's date. The server recomputes every amount from the synced purchases and stores, per qualifying purchase line, a snapshot of that purchase (date, warehouse label, recorded unit price, quantity), the estimate, the deadline and the owner's status (open, claimed, dismissed). No photo, receipt barcode or order number is stored. Details: `docs/PRICE_ADJUSTMENTS.md`.
 
 ## Product identification (web search)
 
