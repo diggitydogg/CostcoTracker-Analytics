@@ -464,7 +464,8 @@ const routes: Route[] = [
   {
     method: 'GET',
     pattern: /^\/api\/deals$/,
-    access: 'owner',
+    // The owner's iPhone reads saved deals for in-store checks (read-only; nothing is fetched from the site).
+    access: 'owner-or-device',
     handle: async ({ db, now }) => json({ deals: await listDeals(db, now) }),
   },
   {

@@ -51,6 +51,10 @@ Deals are matched in the browser to the owner's synced purchases by item number,
 
 Every deal links to its page image and to the post it came from, and says it was read automatically.
 
+## On the iPhone
+
+The CostcoTracker iOS app downloads the saved deals (`GET /api/deals` with its device token) when it opens and on refresh. It keeps them on the phone, so checks work in the store without a signal. Matching runs on the phone against its own purchases, with the same rules. Pages are only read here on the website; the phone never contacts Costco Insider.
+
 ## Storage (migration `0004_coupon_deals.sql`)
 
 - `coupon_pages`: one row per page image of a listed book (page URL, post URL, title, validity dates, `listed_at`, `read_at`, offer count).
@@ -58,11 +62,11 @@ Every deal links to its page image and to the post it came from, and says it was
 - No images, OCR text or user data are stored. Books that ended more than 60 days ago are removed with their deals.
 - `0004` also rebuilds `price_adjustment_opportunities` so that `price_source` may be `coupon`. All rows are kept.
 
-## API (owner only)
+## API (owner only, except as noted)
 
 | Endpoint | Does |
 | --- | --- |
-| `GET /api/deals` | Saved deals that have not ended. Reads D1 only; nothing is fetched. |
+| `GET /api/deals` | Saved deals that have not ended. Reads D1 only; nothing is fetched. The owner's enrolled iPhone may also call this (device token), to check deals in the store. |
 | `GET /api/deals/books` | Fetches the feed once; returns current books and which pages were read. Rate-limited (6 per 10 minutes). |
 | `GET /api/deals/page-image?url=` | Fetches one listed, unread page image; `no-store`. Rate-limited (60 per 10 minutes). 409 if already read; 404 if not listed recently or the book has ended. |
 | `POST /api/deals/pages` | `{ pageUrl, offers: [{ itemNumbers, productText, amountOffCents, yourCostCents, limit }] }`, strict. Dates and source come from the recorded listing, not the browser. |

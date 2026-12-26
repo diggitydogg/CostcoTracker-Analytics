@@ -126,12 +126,18 @@ describe('coupon-book deals', () => {
     expect((await h.call('POST', '/api/deals/pages', { cookie, body: { pageUrl: PAGE1, offers: [], validFrom: '2026-01-01' } })).status).toBe(400)
   })
 
-  it('is owner-only', async () => {
+  it('is owner-only, except that the iPhone may read saved deals', async () => {
     const h = createHarness({ couponFetch: fakeSite().fetch })
     expect((await h.call('GET', '/api/deals/books')).status).toBe(401)
     expect((await h.call('GET', '/api/deals')).status).toBe(401)
     const { deviceToken } = await h.enroll()
     expect((await h.call('GET', '/api/deals/books', { bearer: deviceToken })).status).toBe(403)
+    expect((await h.call('GET', `/api/deals/page-image?url=${encodeURIComponent(PAGE1)}`, { bearer: deviceToken })).status).toBe(403)
+    expect((await h.call('POST', '/api/deals/pages', { bearer: deviceToken, body: { pageUrl: PAGE1, offers: [] } })).status).toBe(403)
+    // The iPhone may read the saved deals, for checks in the store.
+    const deals = await h.call('GET', '/api/deals', { bearer: deviceToken })
+    expect(deals.status).toBe(200)
+    expect(deals.body).toEqual({ deals: [] })
   })
 
   it('reports the site being unreachable without saving anything', async () => {
