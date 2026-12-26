@@ -7,6 +7,7 @@
  */
 import migration from '../../migrations/0001_initial.sql?raw'
 import productMigration from '../../migrations/0002_product_identities.sql?raw'
+import adjustmentMigration from '../../migrations/0003_price_adjustment_opportunities.sql?raw'
 import { applyMigrationSql, nodeSqliteDatabase, type NodeSqlite } from '../../server/adapters/nodeSqlite'
 import { createRateLimiter, type AiBinding } from '../../server/ai/categorySuggest'
 import { createApp } from '../../server/app'
@@ -60,7 +61,7 @@ export type CloudHarness = {
 
 export async function createCloudHarness(options: { configured?: boolean; ai?: AiBinding; search?: WebSearch | null } = {}): Promise<CloudHarness> {
   const db = nodeSqliteDatabase()
-  applyMigrationSql(db, [migration, productMigration])
+  applyMigrationSql(db, [migration, productMigration, adjustmentMigration])
   const app = createApp({
     db,
     env: {
@@ -70,6 +71,7 @@ export async function createCloudHarness(options: { configured?: boolean; ai?: A
     aiLimiter: createRateLimiter(),
     identifyLimiter: createRateLimiter(),
     catalogLimiter: createRateLimiter(),
+    photoLimiters: { evidence: createRateLimiter(), search: createRateLimiter() },
     // UI tests never reach a real search API.
     search: options.search ?? null,
   })
