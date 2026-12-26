@@ -7,7 +7,8 @@ import { photoEvidenceResponseSchema, photoSearchResponseSchema } from '../../an
 import { useCloud } from '../../cloud/CloudContext'
 import { useCloudDataset } from '../../cloud/CloudDatasetContext'
 import type { OverridesStore } from '../../persistence/overridesStore'
-import type { AdjustmentServices, CatalogEditor, PhotoServices } from './context'
+import type { AdjustmentServices, CatalogEditor, DealServices, PhotoServices } from './context'
+import { couponBooksResponseSchema, dealsResponseSchema } from '../../analytics/deals/dealProtocol'
 import { Button, Notice } from '../cloud/primitives'
 import { Dashboard } from './Dashboard'
 
@@ -119,6 +120,32 @@ export function CloudDashboard({ overridesStore, today }: { overridesStore?: Ove
       update: async (lineId, status) => (await call(() => api.updateOpportunity(lineId, status), z.object({ opportunity: opportunitySchema }))).opportunity,
     }
   }, [api, handle])
+  // Coupon-book deals: the cloud fetches the public feed and pages when the owner asks; this device reads them.
+  const deals = useMemo<DealServices>(() => {
+    const call = async <T,>(send: () => Promise<unknown>, schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } }): Promise<T> => {
+      let raw: unknown
+      try {
+        raw = await send()
+      } catch (e) {
+        throw new Error(handle(e), { cause: e })
+      }
+      const parsed = schema.safeParse(raw)
+      if (!parsed.success) throw new Error('The coupon-deals response was not in the expected format.')
+      return parsed.data
+    }
+    return {
+      list: async () => (await call(() => api.listDeals(), dealsResponseSchema)).deals,
+      books: async () => (await call(() => api.couponBooks(), couponBooksResponseSchema)).books,
+      pageImage: async (pageUrl) => {
+        try {
+          return await api.couponPageImage(pageUrl)
+        } catch (e) {
+          throw new Error(handle(e), { cause: e })
+        }
+      },
+      savePage: (req) => call(() => api.saveCouponPage(req), dealsResponseSchema.extend({ saved: z.number() })),
+    }
+  }, [api, handle])
   useEffect(() => ensureLoaded(), [ensureLoaded])
 
   const tombstoned = dataset?.meta.counts.tombstoned ?? 0
@@ -157,6 +184,7 @@ export function CloudDashboard({ overridesStore, today }: { overridesStore?: Ove
           catalog={catalog}
           photo={photo}
           adjustments={adjustments}
+          deals={deals}
           {...(overridesStore ? { overridesStore } : {})}
           {...(today ? { today } : {})}
           toolbar={

@@ -6,6 +6,7 @@ import type { OpportunityStatus, TrackOpportunityRequest } from '../analytics/ad
  * - Normalizes failures into `CloudApiError` with a stable `code`. Server error
  *   messages are written to never echo purchase data; the client adds none.
  */
+import type { SavePageRequest } from '../analytics/deals/dealProtocol'
 import type { ConfirmIdentityRequest, UpdateIdentityRequest } from '../analytics/products/identityProtocol'
 import type { PhotoSearchRequest } from '../analytics/products/photoMatch'
 import type { SuggestRequestItem } from '../analytics/categories/suggestProtocol'
@@ -117,18 +118,25 @@ export type BatchResult = {
 export type CloudApi = ReturnType<typeof createCloudApi>
 
 export function createCloudApi(fetchImpl: FetchLike = (input, init) => fetch(input, init)) {
-  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: string, path: string, body?: unknown, as: 'json' | 'blob' = 'json'): Promise<T> {
     let response: Response
     try {
       response = await fetchImpl(path, {
         method,
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
+        headers: body === undefined ? { accept: as === 'blob' ? 'image/*, application/json' : 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
         body: body === undefined ? null : JSON.stringify(body),
       })
     } catch {
       throw new CloudApiError(0, 'network', 'Could not reach your cloud. Check your connection and try again.')
+    }
+    if (as === 'blob' && response.ok) {
+      try {
+        return (await response.blob()) as T
+      } catch {
+        throw new CloudApiError(0, 'network', 'Could not reach your cloud. Check your connection and try again.')
+      }
     }
 
     let parsed: unknown
@@ -200,6 +208,11 @@ export function createCloudApi(fetchImpl: FetchLike = (input, init) => fetch(inp
     listOpportunities: () => request<unknown>('GET', '/api/adjustments/opportunities'),
     trackOpportunities: (body: TrackOpportunityRequest) => request<unknown>('POST', '/api/adjustments/opportunities', body),
     updateOpportunity: (lineId: string, status: OpportunityStatus) => request<unknown>('PATCH', `/api/adjustments/opportunities/${encodeURIComponent(lineId)}`, { status }),
+    listDeals: () => request<unknown>('GET', '/api/deals'),
+    couponBooks: () => request<unknown>('GET', '/api/deals/books'),
+    /** One coupon-book page image, fetched by your cloud (never stored), for reading on this device. */
+    couponPageImage: (pageUrl: string) => request<Blob>('GET', `/api/deals/page-image?${new URLSearchParams({ url: pageUrl })}`, undefined, 'blob'),
+    saveCouponPage: (body: SavePageRequest) => request<unknown>('POST', '/api/deals/pages', body),
     removeIdentity: (itemNumber: string) => request<unknown>('DELETE', `/api/products/identity/${encodeURIComponent(itemNumber)}`),
     exportPage: <C extends ExportCollectionName>(collection: C, after: string | null, limit = 1000) => {
       const qs = new URLSearchParams({ limit: String(limit) })

@@ -47,7 +47,7 @@ export function TrackedAdjustments({ opportunities, error, onChange }: { opportu
             {o.description} <span className="text-slate-500">#{o.itemNumber}</span>
           </p>
           <p className="text-xs text-slate-600">
-            Bought {date(o.purchaseDate)} · {o.warehouse ?? 'Warehouse unknown'} · paid {money(o.paidUnitCents)} → {money(o.priceNowCents)} ({o.priceSource === 'photo' ? 'from a photo' : 'typed'}) ×{' '}
+            Bought {date(o.purchaseDate)} · {o.warehouse ?? 'Warehouse unknown'} · paid {money(o.paidUnitCents)} → {money(o.priceNowCents)} ({o.priceSource === 'photo' ? 'from a photo' : o.priceSource === 'coupon' ? 'from the coupon book' : 'typed'}) ×{' '}
             {count(o.qualifyingQuantity)}
           </p>
           <p className="text-xs text-slate-600">

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { AdjustmentLine } from '../../analytics/adjustments/priceAdjustment'
 import type { MatchableItem, PhotoEvidence } from '../../analytics/products/photoMatch'
 import { useDashboard } from '../dashboard/context'
 
@@ -11,6 +12,8 @@ export type Capture = {
   evidence: PhotoEvidence
   /** Prices visible in the text, in cents, largest first; never chosen automatically. */
   prices: number[]
+  /** Set when the owner started from a coupon-book deal (the price came from the book). */
+  origin?: 'coupon'
 }
 
 const btn = 'inline-flex min-h-11 items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40'
@@ -24,5 +27,24 @@ export function useMatchableItems(): MatchableItem[] {
   return useMemo(
     () => s.items.items.map((i) => ({ itemNumber: i.itemNumber, descriptions: i.descriptions, identity: i.identity, purchaseEvents: i.purchaseEvents, lastPurchaseDate: i.lastPurchaseDate })),
     [s],
+  )
+}
+
+/** Every purchase line in the shape the price-adjustment check needs. */
+export function useAdjustmentLines(): AdjustmentLine[] {
+  const { s, lookups } = useDashboard()
+  return useMemo(
+    () =>
+      s.index.lines.map((l) => ({
+        lineId: l.id,
+        itemNumber: l.itemNumber,
+        description: l.description,
+        date: l.date,
+        sourceType: l.sourceType,
+        warehouse: lookups.warehouseLabelByReceipt.get(l.receiptId) ?? l.warehouse,
+        quantity: l.quantity,
+        unitPriceCents: l.unitPriceCents,
+      })),
+    [s, lookups],
   )
 }

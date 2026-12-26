@@ -41,6 +41,8 @@ import { CATALOG_WRITE_RATE_LIMIT, IDENTIFY_RATE_LIMIT, searchFromEnv } from './
 import { confirmOwnerIdentity, removeOwnerIdentity, updateOwnerIdentity } from './products/ownerIdentity'
 import { extractPhotoEvidence, searchPhotoCandidates } from './products/photo'
 import { listOpportunities, trackOpportunities, updateOpportunity } from './adjustments'
+import { COUPON_FEED_RATE_LIMIT, COUPON_PAGE_RATE_LIMIT, fetchCouponPage, listCouponBooks, listDeals, saveCouponPage, type FetchFn } from './deals'
+import { savePageRequestSchema } from '../src/analytics/deals/dealProtocol'
 import { trackOpportunityRequestSchema, updateOpportunityRequestSchema } from '../src/analytics/adjustments/opportunityProtocol'
 import { PHOTO_LIMITS, photoEvidenceRequestSchema, photoSearchRequestSchema } from '../src/analytics/products/photoMatch'
 import { PHOTO_EVIDENCE_RATE_LIMIT, PHOTO_SEARCH_RATE_LIMIT } from './ai/config'
@@ -73,6 +75,10 @@ export type AppDeps = {
   catalogLimiter?: { check(now: Date): void }
   /** Web search provider; defaults to the one configured by SEARCH_API_KEY (tests inject a fake). */
   search?: WebSearch | null
+  /** Fetches the public coupon-book feed and pages (costcoinsider.com only); tests inject a fake. */
+  couponFetch?: FetchFn
+  /** Limits coupon-feed listing and page reads; defaults to ones shared per isolate. */
+  couponLimiters?: { feed: { check(now: Date): void }; page: { check(now: Date): void } }
 }
 
 const defaultIdentifyLimiter = createRateLimiter(IDENTIFY_RATE_LIMIT, 'Too many product lookup requests. Wait a few minutes and try again.')
@@ -80,6 +86,11 @@ const defaultPhotoLimiters = {
   evidence: createRateLimiter(PHOTO_EVIDENCE_RATE_LIMIT, 'Too many photo identifications. Wait a few minutes and try again.'),
   search: createRateLimiter(PHOTO_SEARCH_RATE_LIMIT, 'Too many photo searches. Wait a few minutes and try again.'),
 }
+const defaultCouponLimiters = {
+  feed: createRateLimiter(COUPON_FEED_RATE_LIMIT, 'Coupon books were checked several times just now. Wait a few minutes and try again.'),
+  page: createRateLimiter(COUPON_PAGE_RATE_LIMIT, 'Too many coupon pages read just now. Wait a few minutes and try again.'),
+}
+const defaultCouponFetch: FetchFn = (input, init) => fetch(input, init)
 const defaultCatalogLimiter = createRateLimiter(CATALOG_WRITE_RATE_LIMIT, 'Too many catalog changes. Wait a few minutes and try again.')
 
 const SMALL_BODY = 4 * 1024
@@ -99,6 +110,8 @@ type Ctx = {
   catalogLimiter: { check(now: Date): void }
   photoLimiters: { evidence: { check(now: Date): void }; search: { check(now: Date): void } }
   search: WebSearch | null
+  couponFetch: FetchFn
+  couponLimiters: { feed: { check(now: Date): void }; page: { check(now: Date): void } }
 }
 type Route = { method: string; pattern: RegExp; access: Access; handle: (ctx: Ctx) => Promise<Response> }
 
@@ -447,6 +460,42 @@ const routes: Route[] = [
       return json({ opportunity: await updateOpportunity(db, decodeURIComponent(params[0]!), status, now) })
     },
   },
+  // Coupon-book deals (owner-triggered; CLAUDE.md Exception 2). Only costcoinsider.com is fetched, and only from here.
+  {
+    method: 'GET',
+    pattern: /^\/api\/deals$/,
+    access: 'owner',
+    handle: async ({ db, now }) => json({ deals: await listDeals(db, now) }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/deals\/books$/,
+    access: 'owner',
+    handle: async ({ db, now, couponFetch, couponLimiters }) => {
+      couponLimiters.feed.check(now)
+      return json({ books: await listCouponBooks(db, couponFetch, now) })
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/deals\/page-image$/,
+    access: 'owner',
+    handle: async ({ url, db, now, couponFetch, couponLimiters }) => {
+      const pageUrl = url.searchParams.get('url') ?? ''
+      couponLimiters.page.check(now)
+      return fetchCouponPage(db, couponFetch, pageUrl, now)
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/deals\/pages$/,
+    access: 'owner',
+    handle: async ({ request, db, now }) => {
+      const body = parseWith(savePageRequestSchema, await readJson(request, 64 * 1024))
+      const saved = await saveCouponPage(db, body, now)
+      return json({ saved, deals: await listDeals(db, now) })
+    },
+  },
   // Photo matching (owner-triggered). These endpoints never read purchase data: the local match runs in the browser.
   {
     method: 'POST',
@@ -565,6 +614,8 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
         catalogLimiter: deps.catalogLimiter ?? defaultCatalogLimiter,
         photoLimiters: deps.photoLimiters ?? defaultPhotoLimiters,
         search: deps.search !== undefined ? deps.search : searchFromEnv(deps.env),
+        couponFetch: deps.couponFetch ?? defaultCouponFetch,
+        couponLimiters: deps.couponLimiters ?? defaultCouponLimiters,
       })
     } catch (error) {
       if (error instanceof ApiError) return errorResponse(error)

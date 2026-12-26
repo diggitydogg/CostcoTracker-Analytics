@@ -19,7 +19,7 @@ export type Opportunity = {
   quantity: number
   paidUnitCents: number
   priceNowCents: number
-  priceSource: 'photo' | 'typed'
+  priceSource: 'photo' | 'typed' | 'coupon'
   purchaseLimit: number | null
   qualifyingQuantity: number
   savingsCents: number
@@ -38,7 +38,7 @@ export const trackOpportunityRequestSchema = z
     itemNumber: z.string().regex(ITEM_NUMBER_PATTERN),
     priceNowCents: z.number().int().positive().max(10_000_000),
     limit: z.number().int().positive().max(999).nullable(),
-    source: z.enum(['photo', 'typed']),
+    source: z.enum(['photo', 'typed', 'coupon']),
     /** The owner's local date; must be within a day of the server's. */
     today: isoDate,
   })
@@ -58,7 +58,7 @@ export const opportunitySchema = z.object({
   quantity: z.number(),
   paidUnitCents: z.number(),
   priceNowCents: z.number(),
-  priceSource: z.enum(['photo', 'typed']),
+  priceSource: z.enum(['photo', 'typed', 'coupon']),
   purchaseLimit: z.number().nullable(),
   qualifyingQuantity: z.number(),
   savingsCents: z.number(),

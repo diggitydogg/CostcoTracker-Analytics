@@ -4,6 +4,7 @@ import { applyMigrations, nodeSqliteDatabase, type NodeSqlite } from '../adapter
 import { createRateLimiter, type AiBinding } from '../ai/categorySuggest'
 import { createApp } from '../app'
 import type { WebSearch } from '../products/search'
+import type { FetchFn } from '../deals'
 
 export const ORIGIN = 'https://analytics.example.test'
 export const ACCESS_KEY = 'test-access-key-0123456789abcdefghijklmnopqrstuvwxyz'
@@ -19,7 +20,7 @@ export type Harness = {
 type CallOptions = { body?: unknown; rawBody?: string; cookie?: string; bearer?: string; origin?: string | null }
 
 export function createHarness(
-  options: { configureKey?: boolean; ai?: AiBinding; aiLimiter?: { check(now: Date): void }; catalogLimiter?: { check(now: Date): void }; search?: WebSearch | null } = {},
+  options: { configureKey?: boolean; ai?: AiBinding; aiLimiter?: { check(now: Date): void }; catalogLimiter?: { check(now: Date): void }; search?: WebSearch | null; couponFetch?: FetchFn } = {},
 ): Harness {
   const db = nodeSqliteDatabase()
   applyMigrations(db, MIGRATIONS)
@@ -39,6 +40,9 @@ export function createHarness(
     photoLimiters: { evidence: createRateLimiter(), search: createRateLimiter() },
     // Never reach a real search API from tests.
     search: options.search ?? null,
+    // Never reach the real coupon site from tests.
+    couponFetch: options.couponFetch ?? (() => Promise.reject(new Error('no network in tests'))),
+    couponLimiters: { feed: createRateLimiter(), page: createRateLimiter() },
   })
 
   const call: Harness['call'] = async (method, path, opts = {}) => {
@@ -54,7 +58,8 @@ export function createHarness(
         body: opts.rawBody ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
       }),
     )
-    return { status: res.status, body: await res.json(), headers: res.headers }
+    const isJson = (res.headers.get('content-type') ?? '').includes('json')
+    return { status: res.status, body: isJson ? await res.json() : new Uint8Array(await res.arrayBuffer()), headers: res.headers }
   }
 
   const login = async () => {

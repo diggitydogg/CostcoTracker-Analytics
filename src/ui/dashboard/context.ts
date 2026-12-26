@@ -4,6 +4,8 @@ import type { PriceAdjustment, Return } from '../../domain/export/v1'
 import type { SuggestionSession } from './useSuggestionSession'
 import type { DeviceReader } from '../photo/deviceReader'
 import type { Opportunity, OpportunityStatus, TrackOpportunityRequest } from '../../analytics/adjustments/opportunityProtocol'
+import type { OcrLine } from '../../analytics/deals/couponPage'
+import type { CouponBookStatus, Deal, SavePageRequest } from '../../analytics/deals/dealProtocol'
 import type { ConfirmedPhotoMatch, ExternalCandidate, PhotoEvidence, PhotoSearchRequest } from '../../analytics/products/photoMatch'
 
 /** What the drill-down drawer can show. Everything is addressed by opaque IDs. */
@@ -69,6 +71,26 @@ export type AdjustmentServices = {
   update: (lineId: string, status: OpportunityStatus) => Promise<Opportunity>
 }
 
+/** Coupon-book deals (cloud mode). Rejects with a plain-language Error. */
+export type DealServices = {
+  /** Saved deals that have not ended. */
+  list: () => Promise<Deal[]>
+  /** Current and upcoming books from the Costco Insider feed (one request to the site). */
+  books: () => Promise<CouponBookStatus[]>
+  /** One unread page image, fetched by the owner's cloud for reading on this device. */
+  pageImage: (pageUrl: string) => Promise<Blob>
+  /** Saves what was read from a page; resolves with all saved deals. */
+  savePage: (req: SavePageRequest) => Promise<{ saved: number; deals: Deal[] }>
+  /** Reads a page image on this device; defaults to the browser's (tests inject a fake: jsdom has no WebAssembly OCR). */
+  reader?: CouponPageReader
+}
+
+/** Reads one coupon-book page image on the device into OCR lines with word positions. */
+export type CouponPageReader = {
+  read: (image: Blob, onProgress: (f: number) => void) => Promise<OcrLine[]>
+  release: () => void
+}
+
 export type DashboardContextValue = {
   s: AnalyticsSnapshot
   lookups: Lookups
@@ -90,6 +112,8 @@ export type DashboardContextValue = {
   photo: PhotoServices | null
   /** Tracked price adjustments (cloud mode only); null when unavailable. */
   adjustments: AdjustmentServices | null
+  /** Coupon-book deals (cloud mode only); null when unavailable. */
+  deals: DealServices | null
 }
 
 export const DashboardContext = createContext<DashboardContextValue | null>(null)

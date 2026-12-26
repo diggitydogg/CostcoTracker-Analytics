@@ -9,7 +9,8 @@ import type { ProductIdentity } from '../../analytics/products/identityProtocol'
 import type { PhotoEvidence } from '../../analytics/products/photoMatch'
 import { createOverridesStore } from '../../persistence/overridesStore'
 import { mockAvailableWidth } from '../../test/resize'
-import type { AdjustmentServices, CatalogEditor, PhotoServices } from '../dashboard/context'
+import type { AdjustmentServices, CatalogEditor, DealServices, PhotoServices } from '../dashboard/context'
+import type { Deal } from '../../analytics/deals/dealProtocol'
 import { Dashboard } from '../dashboard/Dashboard'
 import type { DeviceReader } from '../photo/deviceReader'
 import type { OnDeviceRead } from '../photo/onDevice'
@@ -43,7 +44,7 @@ afterEach(() => {
 })
 
 function setup(
-  opts: { width?: number; read?: OnDeviceRead | Error; prepare?: Error; evidence?: PhotoEvidence | Error; identities?: Record<string, ProductIdentity>; data?: AnalyticsExportV1; today?: string; tracked?: Opportunity[]; cloud?: boolean } = {},
+  opts: { width?: number; read?: OnDeviceRead | Error; prepare?: Error; evidence?: PhotoEvidence | Error; identities?: Record<string, ProductIdentity>; data?: AnalyticsExportV1; today?: string; tracked?: Opportunity[]; cloud?: boolean; deals?: DealServices } = {},
 ) {
   space = mockAvailableWidth(opts.width ?? COMPACT)
   const device: DeviceReader = {
@@ -80,6 +81,7 @@ function setup(
       overridesStore={createOverridesStore(new IDBFactory())}
       today={opts.today ?? '2026-01-15'}
       {...(cloud ? { photo, catalog, adjustments } : {})}
+      {...(cloud && opts.deals ? { deals: opts.deals } : {})}
       {...(opts.identities ? { productIdentities: opts.identities } : {})}
     />,
   )
@@ -380,5 +382,116 @@ describe('tracked price adjustments', () => {
     await user.click(within(panel).getByRole('button', { name: /Show claimed, dismissed and expired \(3\)/ }))
     const resolved = within(panel).getByRole('list', { name: 'Resolved price adjustments' })
     expect(resolved).toHaveTextContent('Window ended Dec 1, 2026')
+  })
+})
+
+// ── Coupon-book deals ────────────────────────────────────────────────────────
+const BOOK = 'https://www.costcoinsider.com/example-january-2027-coupon-book/'
+const P1 = 'https://www.costcoinsider.com/wp-content/uploads/2026/12/Example-Page-1.jpg'
+const P2 = 'https://www.costcoinsider.com/wp-content/uploads/2026/12/Example-Page-2.jpg'
+const saved = (itemNumber: string, over: Partial<Deal> = {}): Deal => ({
+  pageUrl: P1,
+  postUrl: BOOK,
+  title: 'Example January 2027 Coupon Book',
+  itemNumber,
+  productText: 'Synthetic product',
+  amountOffCents: null,
+  yourCostCents: null,
+  limit: null,
+  validFrom: '2026-12-21',
+  validTo: '2027-01-18',
+  ...over,
+})
+/** Synthetic OCR words for one coupon: "$4 OFF", "Item <n>", "LIMIT 2". */
+const ocrCoupon = (itemNumber: string) => [
+  { words: [{ text: '$4', x0: 20, y0: 20, x1: 40, y1: 40 }, { text: 'OFF', x0: 48, y0: 20, x1: 78, y1: 40 }, { text: 'Synthetic', x0: 86, y0: 20, x1: 176, y1: 40 }] },
+  { words: [{ text: 'Item', x0: 20, y0: 60, x1: 60, y1: 80 }, { text: itemNumber, x0: 68, y0: 60, x1: 138, y1: 80 }] },
+  { words: [{ text: 'LIMIT', x0: 20, y0: 90, x1: 70, y1: 110 }, { text: '2', x0: 78, y0: 90, x1: 88, y1: 110 }] },
+]
+function dealServices(initial: Deal[], opts: { failPage?: string } = {}) {
+  let all = [...initial]
+  const services = {
+    list: vi.fn(async () => all),
+    books: vi.fn(async () => [
+      { postUrl: BOOK, title: 'Example January 2027 Coupon Book', kind: 'book' as const, validFrom: '2026-12-21', validTo: '2027-01-18', pages: [{ url: P1, read: false }, { url: P2, read: false }] },
+    ]),
+    pageImage: vi.fn(async (url: string) => {
+      if (url === opts.failPage) throw new Error('Costco Insider could not be reached. Try again later.')
+      return new Blob(['img'], { type: 'image/jpeg' })
+    }),
+    savePage: vi.fn(async (req: { pageUrl: string; offers: { itemNumbers: string[]; amountOffCents: number | null; limit: number | null }[] }) => {
+      const added = req.offers.flatMap((o) => o.itemNumbers.map((n) => saved(n, { pageUrl: req.pageUrl, amountOffCents: o.amountOffCents, limit: o.limit })))
+      all = [...all, ...added]
+      return { saved: added.length, deals: all }
+    }),
+    reader: { read: vi.fn(async () => ocrCoupon('9400002')), release: vi.fn() },
+  }
+  return services satisfies DealServices
+}
+
+describe('coupon-book deals', () => {
+  it('shows saved deals matched to purchases without contacting the site, and a deal opens the price-adjustment check', async () => {
+    const deals = dealServices([saved(OIL, { yourCostCents: 1299, amountOffCents: 400 }), saved('9400002', { amountOffCents: 200 }), saved('8888888', { yourCostCents: 100 })])
+    const { user, adjustments } = setup({ data: oilData(), today: TODAY, deals })
+    const page = await openScan(user)
+    const panel = screen.getByRole('region', { name: 'Coupon book deals' })
+    expect(await within(panel).findByTestId('deals-summary')).toHaveTextContent('3 item numbers on sale; 2 you have bought.')
+    expect(deals.books).not.toHaveBeenCalled()
+    expect(deals.pageImage).not.toHaveBeenCalled()
+
+    const claim = within(within(panel).getByRole('region', { name: 'Price adjustments you may be able to claim' })).getAllByRole('listitem')
+    expect(claim).toHaveLength(1)
+    expect(claim[0]).toHaveTextContent(/SYN OLIVE OIL 2L #9400001.*up to \$10\.00 back/)
+    expect(claim[0]).toHaveTextContent('$4.00 off, your cost $12.99 · until Jan 18, 2027')
+    expect(within(claim[0]!).getByRole('link', { name: 'this page' })).toHaveAttribute('href', P1)
+    expect(within(claim[0]!).getByRole('link', { name: 'Example January 2027 Coupon Book' })).toHaveAttribute('href', BOOK)
+    expect(claim[0]).toHaveTextContent('Read automatically from')
+    // Bought after the coupon started (may already have had it): listed to buy again, no estimate.
+    const again = within(within(panel).getByRole('region', { name: 'On sale: things you have bought' })).getAllByRole('listitem')
+    expect(again.map((li) => li.textContent)).toEqual([expect.stringMatching(/SYN PAPER TOWELS #9400002.*\$2\.00 off · until Jan 18, 2027 · bought 1 time, last Dec 21, 2026/)])
+
+    await user.click(within(claim[0]!).getByRole('button', { name: 'Check price adjustment' }))
+    expect(within(page).getByText('From the coupon book')).toBeInTheDocument()
+    expect(within(page).getByRole('radio', { name: /SYN OLIVE OIL 2L/ })).toBeChecked()
+    await user.click(within(page).getByRole('radio', { name: '$12.99' }))
+    expect(await within(page).findByRole('heading', { name: 'You could ask for about $10.00 back' })).toBeInTheDocument()
+    await user.click(within(page).getByRole('button', { name: 'Track until I claim it' }))
+    expect(adjustments.track).toHaveBeenCalledWith({ itemNumber: OIL, priceNowCents: 1299, limit: null, source: 'coupon', today: TODAY })
+  })
+
+  it('reads new pages only when asked: each page is fetched by the cloud, read on the device, and only the facts are saved', async () => {
+    const deals = dealServices([])
+    const { user } = setup({ data: oilData(), today: TODAY, deals })
+    await openScan(user)
+    const panel = screen.getByRole('region', { name: 'Coupon book deals' })
+    expect(await within(panel).findByText(/No deals saved yet/)).toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: 'Check for coupon books' }))
+    expect(await within(panel).findByText(/0 of 2 pages read/)).toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: 'Read 2 new pages' }))
+    expect(await within(panel).findByText('Read 2 pages: 2 item numbers saved.')).toBeInTheDocument()
+    expect(deals.pageImage.mock.calls.map((c) => c[0])).toEqual([P1, P2])
+    expect(deals.reader.read).toHaveBeenCalledTimes(2)
+    expect(deals.savePage).toHaveBeenCalledWith({ pageUrl: P1, offers: [{ itemNumbers: ['9400002'], productText: 'Synthetic', amountOffCents: 400, yourCostCents: null, limit: 2 }] })
+    expect(within(panel).getByText(/2 of 2 pages read/)).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /new page/ })).not.toBeInTheDocument()
+    expect(within(panel).getByTestId('deals-summary')).toHaveTextContent('1 item numbers on sale; 1 you have bought.')
+  })
+
+  it('a failed page stops the reading; pages read so far are kept and the rest can be read later', async () => {
+    const deals = dealServices([], { failPage: P2 })
+    const { user } = setup({ data: oilData(), today: TODAY, deals })
+    await openScan(user)
+    const panel = screen.getByRole('region', { name: 'Coupon book deals' })
+    await user.click(await within(panel).findByRole('button', { name: 'Check for coupon books' }))
+    await user.click(await within(panel).findByRole('button', { name: 'Read 2 new pages' }))
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('Costco Insider could not be reached. Try again later. The pages read so far are saved; the rest can be read later.')
+    expect(deals.savePage).toHaveBeenCalledTimes(1)
+    expect(within(panel).getByRole('button', { name: 'Read 1 new page' })).toBeInTheDocument()
+  })
+
+  it('is not shown without the cloud', async () => {
+    const { user } = setup({ data: oilData(), today: TODAY, cloud: false, deals: dealServices([]) })
+    await openScan(user)
+    expect(screen.queryByRole('region', { name: 'Coupon book deals' })).not.toBeInTheDocument()
   })
 })

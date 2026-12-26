@@ -13,9 +13,10 @@ On the dashboard's **Scan** page: take a picture of a shelf tag or sale sign (or
 
   Its code was not copied: this is a TypeScript reimplementation over our own data model.
 
+  - Later, its **coupon-book feed** too: current Costco coupon books from the public Costco Insider feed, read in the browser and matched to purchases. It is owner-triggered, and only deal facts are kept (CLAUDE.md, Exception 2). See `docs/COUPON_DEALS.md`.
+
 What was **not** adopted from costco-adjust, and why:
 
-- **Automatic deal feeds.** costco-adjust downloads coupon-book scans from a third-party blog's RSS feed and OCRs them. That is scraping a third party's copyrighted pages; CLAUDE.md rules out scraping, and the fetching would make the app depend on someone else's site. Deals come only from the owner's own photo or typing.
 - **Receipt parsing.** Receipts come from the iOS app's sync, which is already the source of truth.
 - **Notifications** (ntfy, Home Assistant). Out of scope; possible later.
 

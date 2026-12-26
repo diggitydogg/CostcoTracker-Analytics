@@ -8,6 +8,7 @@ import { Panel } from '../dashboard/ui'
 import { browserDeviceReader } from '../photo/deviceReader'
 import type { OnDeviceRead } from '../photo/onDevice'
 import { PhotoInputError } from '../photo/prepareImage'
+import { DealsPanel } from '../deals/DealsPanel'
 import { AdjustmentPanel } from './AdjustmentPanel'
 import { IdentifyPanel } from './IdentifyPanel'
 import { field, primary, secondary, type Capture } from './scanShared'
@@ -91,6 +92,16 @@ export function ScanSection() {
     ready({ image: null, lines: [text], evidence: evidenceFromText([text], [], 'typed'), prices: visiblePrices([text]) })
   }
 
+  // From a coupon-book deal: the item number and the book's price, then the same price-adjustment check.
+  const scanTop = useRef<HTMLDivElement>(null)
+  const fromDeal = (itemNumber: string, priceNowCents: number | null) => {
+    runRef.current++
+    setStage({ kind: 'ready', capture: { image: null, lines: [itemNumber], evidence: evidenceFromText([itemNumber], [], 'typed'), prices: priceNowCents ? [priceNowCents] : [], origin: 'coupon' } })
+    setAdjustItem(itemNumber)
+    setAction('adjust')
+    scanTop.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  }
+
   const reset = () => {
     runRef.current++
     setAction(null)
@@ -107,6 +118,7 @@ export function ScanSection() {
 
   return (
     <div className="space-y-4">
+      <div ref={scanTop} className="scroll-mt-4" />
       <Panel title="Scan" subtitle="Take a picture of a shelf tag, sale sign or package — or type what you see — then choose what to do with it.">
         {/* Standard file inputs: on iPhone "Take photo" opens the camera, "Choose photo" the library. */}
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden aria-label="Take a photo" onChange={(e) => onFile(e.currentTarget)} />
@@ -178,7 +190,7 @@ export function ScanSection() {
             <div className="flex flex-wrap items-start gap-3">
               {capture.image && <Preview src={capture.image.dataUrl} compact />}
               <div className="min-w-0 flex-1 basis-48 space-y-1">
-                <h4 className="text-sm font-semibold text-slate-900">{capture.image ? 'Read on this device' : 'You typed'}</h4>
+                <h4 className="text-sm font-semibold text-slate-900">{capture.image ? 'Read on this device' : capture.origin === 'coupon' ? 'From the coupon book' : 'You typed'}</h4>
                 <ReadSummary capture={capture} />
                 <button type="button" className={`${secondary} mt-1`} onClick={reset}>
                   New photo
@@ -212,6 +224,8 @@ export function ScanSection() {
           </div>
         )}
       </Panel>
+
+      <DealsPanel onCheck={fromDeal} />
 
       <TrackedAdjustments
         opportunities={tracked}

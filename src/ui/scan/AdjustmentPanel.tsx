@@ -1,12 +1,12 @@
 import { useId, useMemo, useState } from 'react'
 import { ITEM_NUMBER_PATTERN } from '../../analytics/categories/suggestProtocol'
-import { ADJUSTMENT_WINDOW_DAYS, REASON_TEXT, checkPriceAdjustment, parsePrice, type AdjustmentLine } from '../../analytics/adjustments/priceAdjustment'
+import { ADJUSTMENT_WINDOW_DAYS, REASON_TEXT, checkPriceAdjustment, parsePrice } from '../../analytics/adjustments/priceAdjustment'
 import type { Opportunity } from '../../analytics/adjustments/opportunityProtocol'
 import { decide, matchLocal, PHOTO_MATCH } from '../../analytics/products/photoMatch'
 import { useDashboard } from '../dashboard/context'
 import { count, date, money } from '../dashboard/format'
 import { Badge } from '../dashboard/ui'
-import { field, primary, secondary, useMatchableItems, type Capture } from './scanShared'
+import { field, primary, secondary, useAdjustmentLines, useMatchableItems, type Capture } from './scanShared'
 
 const OTHER = '__other__'
 
@@ -47,20 +47,7 @@ export function AdjustmentPanel({ capture, itemNumber: initialItem, onTracked }:
   const priceNowCents = price === OTHER ? parsePrice(otherPrice) : price ? Number(price) : null
   const limitN = /^\d{1,3}$/.test(limit.trim()) && Number(limit) > 0 ? Number(limit) : null
 
-  const lines = useMemo<AdjustmentLine[]>(
-    () =>
-      s.index.lines.map((l) => ({
-        lineId: l.id,
-        itemNumber: l.itemNumber,
-        description: l.description,
-        date: l.date,
-        sourceType: l.sourceType,
-        warehouse: lookups.warehouseLabelByReceipt.get(l.receiptId) ?? l.warehouse,
-        quantity: l.quantity,
-        unitPriceCents: l.unitPriceCents,
-      })),
-    [s, lookups],
-  )
+  const lines = useAdjustmentLines()
   const checks = useMemo(
     () => (itemNumber && priceNowCents ? checkPriceAdjustment({ itemNumber, priceNowCents, limit: limitN }, lines, today) : null),
     [itemNumber, priceNowCents, limitN, lines, today],
@@ -73,7 +60,7 @@ export function AdjustmentPanel({ capture, itemNumber: initialItem, onTracked }:
     if (!adjustments || !itemNumber || !priceNowCents) return
     setTracking({ busy: true, message: null, error: null })
     try {
-      const res = await adjustments.track({ itemNumber, priceNowCents, limit: limitN, source: capture.image ? 'photo' : 'typed', today })
+      const res = await adjustments.track({ itemNumber, priceNowCents, limit: limitN, source: capture.origin ?? (capture.image ? 'photo' : 'typed'), today })
       onTracked(res.opportunities)
       setTracking({ busy: false, message: res.tracked.length ? `Tracking ${count(res.tracked.length)} purchase${res.tracked.length === 1 ? '' : 's'} below, in your cloud.` : 'Nothing to track: your cloud has no qualifying purchase of this item.', error: null })
     } catch (e) {

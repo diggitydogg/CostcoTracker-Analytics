@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState
 import { buildAnalyticsSnapshot, type DatasetSourceInfo } from '../../analytics'
 import type { AnalyticsExportV1 } from '../../domain/export/v1'
 import { createOverridesStore, type OverridesStore } from '../../persistence/overridesStore'
-import { DashboardContext, type CatalogEditor, type DashboardContextValue, type Drill, type Lookups, type PhotoServices, type AdjustmentServices } from './context'
+import { DashboardContext, type CatalogEditor, type DashboardContextValue, type Drill, type Lookups, type PhotoServices, type AdjustmentServices, type DealServices } from './context'
 import { DrillDrawer } from './DrillDrawer'
 import { canSplit } from '../layout/tokens'
 import { useContainerWidth } from '../layout/useContainerWidth'
@@ -64,6 +64,7 @@ export function Dashboard({
   catalog,
   photo,
   adjustments,
+  deals,
 }: {
   data: AnalyticsExportV1
   source: DatasetSourceInfo
@@ -85,6 +86,8 @@ export function Dashboard({
   photo?: PhotoServices
   /** Cloud mode only: track price-adjustment opportunities in the owner's own cloud. */
   adjustments?: AdjustmentServices
+  /** Cloud mode only: coupon-book deals from the public Costco Insider feed. */
+  deals?: DealServices
 }) {
   const store = overridesStore ?? getDefaultStore()
   const overrides = useCategoryOverrides(store)
@@ -148,8 +151,8 @@ export function Dashboard({
     willResizeMaster.current = (opening) => canSplit(width) && (opening ? selected === null : selected !== null)
   }, [width, selected])
   const ctx = useMemo<DashboardContextValue>(
-    () => ({ s, lookups, open: show, selected, overrides, today, ai, catalog: catalog ?? null, photo: photo ?? null, adjustments: adjustments ?? null }),
-    [s, lookups, show, selected, overrides, today, ai, catalog, photo, adjustments],
+    () => ({ s, lookups, open: show, selected, overrides, today, ai, catalog: catalog ?? null, photo: photo ?? null, adjustments: adjustments ?? null, deals: deals ?? null }),
+    [s, lookups, show, selected, overrides, today, ai, catalog, photo, adjustments, deals],
   )
   const detailCtx = useMemo<DashboardContextValue>(() => ({ ...ctx, open: push }), [ctx, push])
 

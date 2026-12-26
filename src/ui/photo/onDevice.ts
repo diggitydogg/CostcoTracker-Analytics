@@ -40,7 +40,12 @@ async function readBarcodes(canvas: HTMLCanvasElement): Promise<Barcode[]> {
   }
 }
 
-type OcrWorker = { recognize(image: HTMLCanvasElement): Promise<{ data: { text: string } }>; terminate(): Promise<unknown> }
+type OcrBox = { x0: number; y0: number; x1: number; y1: number }
+type OcrBlocks = { paragraphs: { lines: { words: { text: string; bbox: OcrBox }[] }[] }[] }[]
+type OcrWorker = {
+  recognize(image: HTMLCanvasElement, options?: object, output?: { text?: boolean; blocks?: boolean }): Promise<{ data: { text: string; blocks?: OcrBlocks | null } }>
+  terminate(): Promise<unknown>
+}
 let worker: Promise<OcrWorker> | null = null
 let progressListener: ((p: number) => void) | null = null
 
@@ -77,6 +82,18 @@ export async function readOnDevice(canvas: HTMLCanvasElement, onProgress?: (frac
       .map((l) => l.trim())
       .filter((l) => l.length > 0)
     return { lines, barcodes }
+  } finally {
+    progressListener = null
+  }
+}
+
+/** Reads text with word positions (for coupon-book pages), on the device, with the same worker. */
+export async function readWordsOnDevice(canvas: HTMLCanvasElement, onProgress?: (fraction: number) => void): Promise<{ words: { text: string; x0: number; y0: number; x1: number; y1: number }[] }[]> {
+  progressListener = onProgress ?? null
+  try {
+    const w = await ocrWorker()
+    const { data } = await w.recognize(canvas, {}, { text: false, blocks: true })
+    return (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.map((l) => ({ words: l.words.map((x) => ({ text: x.text, ...x.bbox })) }))))
   } finally {
     progressListener = null
   }

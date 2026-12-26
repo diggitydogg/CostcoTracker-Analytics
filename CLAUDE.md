@@ -24,9 +24,9 @@ The iOS app is the source of truth for collected receipt/order data. This web ap
      The feature must stay optional and owner-triggered, with no automatic or background lookups. Its request schema must be strict, so any other field is rejected. Search results may be stored only as far as the provider's terms explicitly allow.
    - **Exception 2: public coupon-book feed (Costco Insider).** To find savings proactively, the app may fetch the public RSS feed of costcoinsider.com and the coupon-book page images that its posts link to. This is the only third-party site the app reads; costco.com itself is never scraped.
      - Fetch only: no user data, purchases, identifiers or cookies are sent; requests use a plain, honest User-Agent and nothing else.
-     - Owner-triggered only, with no background or scheduled fetching. Fetch only current and upcoming books (a few pages each), and never re-fetch a page already read.
+     - Owner-triggered only, with no background or scheduled fetching. Fetch only current and upcoming books (a book is about 20 pages), and never re-fetch a page already read.
      - Respect the site's robots.txt and terms; if they disallow this, the feature stays off.
-     - Images are read (OCR) in the owner's browser and are not stored. Only the extracted deal facts are stored in D1: item number, product text, amount off, dates, limit, and a link to the source page.
+     - Images are read (OCR) in the owner's browser and are not stored. Only the extracted deal facts are stored in D1: item number, product text, amount off or sale price ("YOUR COST"), dates, limit, and a link to the source page.
      - Every deal links back to its source page, and OCR results are labelled as read automatically so the owner can verify them.
    - Never store Costco cookies/passwords/tokens, receipt barcodes, or order numbers in the cloud.
    - No tracking/analytics SDKs.
