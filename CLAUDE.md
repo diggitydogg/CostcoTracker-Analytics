@@ -9,8 +9,8 @@ The iOS app is the source of truth for collected receipt/order data. This web ap
 ## Core principles
 
 1. **Owner-controlled privacy**
-   - Analytics data may be stored only in the owner's own deployment (Cloudflare D1) and in browser memory/IndexedDB. Never send it to any other service, except as allowed by the bounded product-identification exception below.
-   - **Product-identification exception (the only one).** To identify a product, the app may send a third-party web search provider ONLY:
+   - Analytics data may be stored only in the owner's own deployment (Cloudflare D1) and in browser memory/IndexedDB. Never send it to any other service, except as allowed by the two bounded exceptions below.
+   - **Exception 1: product identification.** To identify a product, the app may send a third-party web search provider ONLY:
      - the Costco item number;
      - the abbreviated receipt description, or generic product text (e.g. text read from a product photo).
 
@@ -22,6 +22,12 @@ The iOS app is the source of truth for collected receipt/order data. This web ap
      - account, session or device information.
 
      The feature must stay optional and owner-triggered, with no automatic or background lookups. Its request schema must be strict, so any other field is rejected. Search results may be stored only as far as the provider's terms explicitly allow.
+   - **Exception 2: public coupon-book feed (Costco Insider).** To find savings proactively, the app may fetch the public RSS feed of costcoinsider.com and the coupon-book page images that its posts link to. This is the only third-party site the app reads; costco.com itself is never scraped.
+     - Fetch only: no user data, purchases, identifiers or cookies are sent; requests use a plain, honest User-Agent and nothing else.
+     - Owner-triggered only, with no background or scheduled fetching. Fetch only current and upcoming books (a few pages each), and never re-fetch a page already read.
+     - Respect the site's robots.txt and terms; if they disallow this, the feature stays off.
+     - Images are read (OCR) in the owner's browser and are not stored. Only the extracted deal facts are stored in D1: item number, product text, amount off, dates, limit, and a link to the source page.
+     - Every deal links back to its source page, and OCR results are labelled as read automatically so the owner can verify them.
    - Never store Costco cookies/passwords/tokens, receipt barcodes, or order numbers in the cloud.
    - No tracking/analytics SDKs.
    - No feature may require a paid tier; anything that could must be optional and documented.
@@ -101,14 +107,16 @@ Before finishing any task:
 2. Run unit tests.
 3. Run build.
 4. Report any warnings.
-5. Do not merge your own PR.
+5. Do not deploy unless the owner asks; deploying stays a separate step.
 6. Keep the change bounded to the assigned task.
 
 ## Git / cloud task behavior
 
-Cloud tasks should:
-- work on their own branch
-- create a focused PR
+This repo has one owner and no other contributors, so:
+- Push changes straight to `main` once lint, unit tests and build pass. Do not open a PR unless the owner asks for one.
+- Keep each commit focused, with a message that explains the change.
+
+When reporting the work, cloud tasks should:
 - explain files changed
 - explain design decisions
 - list tests run
